@@ -4,7 +4,9 @@
  * @descripcion Constantes de duración de sesiones y reglas de contraseña.
  * @autor Pedro Ivan Gonzalez Valdez
  * @fecha 16/11/2026
- * @version 1.0.0
+ * @version 1.1.0
+ * @historial 04/12/2026 - Emilio Manuel Esquivel - Código para recuperar la contraseña
+ *   (feature 010, D-42)
  */
 
 const MILISEGUNDOS_POR_MINUTO = 60 * 1000;
@@ -24,3 +26,10 @@ export const MAXIMO_INTENTOS_LOGIN = 10;
 export const MAXIMO_INTENTOS_REGISTRO = 10;
 export const MAXIMO_INTENTOS_REFRESCO = 30;
 export const VENTANA_INTENTOS = '15 minutes';
+
+// Recuperar contraseña (feature 010, D-42): código de 6 dígitos por correo.
+export const MINUTOS_VIGENCIA_CODIGO_RECUPERACION = 15;
+export const MAXIMO_INTENTOS_CODIGO_RECUPERACION = 5;
+/** Un correo por minuto a la misma cuenta, para no usar la API como cañón de correos. */
+export const SEGUNDOS_ENTRE_CODIGOS_RECUPERACION = 60;
+export const MAXIMO_SOLICITUDES_RECUPERACION = 5;
