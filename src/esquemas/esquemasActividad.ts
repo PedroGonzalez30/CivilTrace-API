@@ -4,10 +4,11 @@
  * @descripcion Esquemas Zod para validar parámetros y payloads de actividades y avances.
  * @autor Pedro Ivan Gonzalez Valdez
  * @fecha 20/11/2026
- * @version 1.2.0
+ * @version 1.3.0
  * @historial 24/11/2026 - Emilio Manuel Esquivel - Descripción, fecha de inicio, tipo de avance y
  *   revisión de evidencias (feature 003)
  *   25/11/2026 - Emilio Manuel Esquivel - Ubicación de la evidencia (feature 007, RF-08)
+ *   03/12/2026 - Emilio Manuel Esquivel - Editar actividad (feature 009, RF-07)
  */
 
 // 1. Importaciones
@@ -56,32 +57,39 @@ export const esquemaParametrosAvance = z.object(
   { error: MENSAJE_DATOS_INVALIDOS },
 );
 
+const camposActividad = {
+  nombre: z
+    .string({ error: 'El nombre de la actividad es requerido' })
+    .trim()
+    .min(LONGITUD_MINIMA_NOMBRE, {
+      error: `Mínimo ${LONGITUD_MINIMA_NOMBRE} caracteres en el nombre`,
+    })
+    .max(LONGITUD_MAXIMA_NOMBRE, { error: 'El nombre de la actividad es demasiado largo' }),
+  descripcion: z
+    .string({ error: 'Descripción inválida' })
+    .trim()
+    .max(LONGITUD_MAXIMA_DESCRIPCION, { error: 'La descripción es demasiado larga' })
+    .default(''),
+  fechaInicio: z.iso.date({ error: 'Fecha de inicio inválida' }).optional(),
+  fechaEntrega: z.iso.date({ error: 'Fecha de entrega inválida' }),
+  responsableId: esquemaId.optional(),
+};
+
+// R8: comparar texto ISO funciona porque AAAA-MM-DD ordena igual que las fechas.
+function fechasEnOrden(datos: { fechaInicio?: string | undefined; fechaEntrega: string }) {
+  return !datos.fechaInicio || datos.fechaInicio <= datos.fechaEntrega;
+}
+const ERROR_FECHAS = {
+  error: 'La fecha de inicio no puede ser posterior a la de entrega',
+  path: ['fechaInicio'],
+};
+
 export const esquemaCrearActividad = z
-  .object(
-    {
-      nombre: z
-        .string({ error: 'El nombre de la actividad es requerido' })
-        .trim()
-        .min(LONGITUD_MINIMA_NOMBRE, {
-          error: `Mínimo ${LONGITUD_MINIMA_NOMBRE} caracteres en el nombre`,
-        })
-        .max(LONGITUD_MAXIMA_NOMBRE, { error: 'El nombre de la actividad es demasiado largo' }),
-      descripcion: z
-        .string({ error: 'Descripción inválida' })
-        .trim()
-        .max(LONGITUD_MAXIMA_DESCRIPCION, { error: 'La descripción es demasiado larga' })
-        .default(''),
-      fechaInicio: z.iso.date({ error: 'Fecha de inicio inválida' }).optional(),
-      fechaEntrega: z.iso.date({ error: 'Fecha de entrega inválida' }),
-      responsableId: esquemaId.optional(),
-    },
-    { error: MENSAJE_DATOS_INVALIDOS },
-  )
-  // R8: comparar texto ISO funciona porque AAAA-MM-DD ordena igual que las fechas.
-  .refine((datos) => !datos.fechaInicio || datos.fechaInicio <= datos.fechaEntrega, {
-    error: 'La fecha de inicio no puede ser posterior a la de entrega',
-    path: ['fechaInicio'],
-  });
+  .object(camposActividad, { error: MENSAJE_DATOS_INVALIDOS })
+  .refine(fechasEnOrden, ERROR_FECHAS);
+
+// Feature 009 (RF-07 Modificar actividad): los mismos datos del alta.
+export const esquemaEditarActividad = esquemaCrearActividad;
 
 export const esquemaActualizarEstadoActividad = z.object(
   {
