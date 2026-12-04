@@ -6,11 +6,13 @@
  *   del trabajador.
  * @autor Emilio Manuel Esquivel
  * @fecha 23/11/2026
- * @version 1.0.0
+ * @version 1.1.0
  * @requerimientos RF-19 Registrar asistencia propia, RF-27 Registrar asistencia por el
  *   supervisor, RNF-07 Captura sin conexión (D-14)
  * @historial 23/11/2026 - Emilio Manuel Esquivel - Creación (feature 001)
  * @historial 25/11/2026 - Emilio Manuel Esquivel - Falta al pasar la hora de salida (feature 006, D-34)
+ * @historial 03/12/2026 - Emilio Manuel Esquivel - Obras del supervisor con fecha de alta y última
+ *   evidencia de un trabajador (feature 009)
  */
 
 // 1. Importaciones
@@ -60,14 +62,38 @@ export async function listarObrasSupervisadas(supervisor: DatosTokenAcceso) {
       direccion: true,
       fechaInicio: true,
       fechaFinal: true,
+      creadaEn: true,
+      // Feature 009: la evidencia más reciente de un trabajador, para el aviso "Nueva actividad".
+      actividades: {
+        select: {
+          avances: {
+            where: { registradoPor: { rol: Rol.TRABAJADOR } },
+            select: { fechaRegistro: true },
+            orderBy: { fechaRegistro: 'desc' },
+            take: 1,
+          },
+        },
+      },
     },
-    orderBy: { nombre: 'asc' },
+    // La app las ordena por fecha de alta o por días restantes (feature 009).
+    orderBy: { creadaEn: 'desc' },
   });
-  return obras.map((obra) => ({
-    ...obra,
-    fechaInicio: formatearFecha(obra.fechaInicio),
-    fechaFinal: formatearFecha(obra.fechaFinal),
-  }));
+  return obras.map(({ actividades, creadaEn, ...obra }) => {
+    const ultima = actividades
+      .flatMap((actividad) => actividad.avances)
+      .reduce<Date | null>(
+        (maxima, avance) =>
+          !maxima || avance.fechaRegistro > maxima ? avance.fechaRegistro : maxima,
+        null,
+      );
+    return {
+      ...obra,
+      fechaInicio: formatearFecha(obra.fechaInicio),
+      fechaFinal: formatearFecha(obra.fechaFinal),
+      creadaEn: creadaEn.toISOString(),
+      ultimaEvidenciaEn: ultima?.toISOString() ?? null,
+    };
+  });
 }
 
 /**

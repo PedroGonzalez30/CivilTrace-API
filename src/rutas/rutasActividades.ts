@@ -5,11 +5,12 @@
  *              crear, cambiar estado, subir evidencia fotográfica y descargar foto).
  * @autor Pedro Ivan Gonzalez Valdez
  * @fecha 20/11/2026
- * @version 1.3.0
+ * @version 1.4.0
  * @historial 24/11/2026 - Emilio Manuel Esquivel - Revisión de evidencias, tipo de avance y
  *   /actividades/mias; permisos por obra en el servicio (feature 003)
  *   25/11/2026 - Emilio Manuel Esquivel - Ubicación de la evidencia en cabeceras (feature 007,
  *   RF-08)
+ *   03/12/2026 - Emilio Manuel Esquivel - Editar actividad (feature 009, RF-07)
  */
 
 // 1. Importaciones
@@ -21,6 +22,7 @@ import {
   esquemaActualizarEstadoActividad,
   esquemaComentarioAvance,
   esquemaCrearActividad,
+  esquemaEditarActividad,
   esquemaParametrosActividad,
   esquemaParametrosAvance,
   esquemaParametrosObra,
@@ -33,6 +35,7 @@ import { exigirRol, verificarToken } from '@/middleware/autenticacion';
 import {
   actualizarEstadoActividad,
   crearActividadObra,
+  editarActividadObra,
   listarActividadesObra,
   listarMisActividades,
   obtenerDetalleActividad,
@@ -124,6 +127,19 @@ export async function rutasActividades(app: FastifyInstance): Promise<void> {
       const datos = validar(esquemaCrearActividad, peticion.body);
       const actividad = await crearActividadObra(peticion.user, idObra, datos);
       return respuesta.status(CODIGO_CREADO).send({ actividad });
+    },
+  );
+
+  // Feature 009 (RF-07): el supervisor de la obra o el dueño corrigen la actividad.
+  app.patch(
+    '/:idObra/actividades/:idActividad',
+    { preHandler: [verificarToken, exigirRol(Rol.DUENO, Rol.SUPERVISOR)] },
+    async (peticion) => {
+      const { idObra, idActividad } = validar(esquemaParametrosActividad, peticion.params);
+      const datos = validar(esquemaEditarActividad, peticion.body);
+      return {
+        actividad: await editarActividadObra(peticion.user, idObra, idActividad, datos),
+      };
     },
   );
 

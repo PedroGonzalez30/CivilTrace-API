@@ -4,13 +4,14 @@
  * @descripcion Construye la aplicación Fastify con sus plugins de seguridad y sus rutas.
  * @autor Pedro Ivan Gonzalez Valdez
  * @fecha 20/11/2026
- * @version 1.5.0
+ * @version 1.6.0
  * @historial 23/11/2026 - Emilio Manuel Esquivel - Rutas de asistencia y "motivo" en errores;
  *   registros silenciados en pruebas (feature 001)
  *   24/11/2026 - Emilio Manuel Esquivel - Ruta /actividades/mias (feature 003)
  *   24/11/2026 - Emilio Manuel Esquivel - CORS del portal y rutas /portal y de entregas (feature 004)
  *   25/11/2026 - Emilio Manuel Esquivel - Los ErrorHttp 5xx (correo o portal sin configurar o
  *   caídos) muestran su mensaje; solo los errores inesperados dicen "Error interno del servidor"
+ *   03/12/2026 - Emilio Manuel Esquivel - Ruta /notificaciones (feature 009)
  */
 
 // 1. Importaciones
@@ -35,6 +36,7 @@ import { rutasAsistencia } from '@/rutas/rutasAsistencia';
 import { rutasHorario } from '@/rutas/rutasHorario';
 import { rutasEntregas } from '@/rutas/rutasEntregas';
 import { rutasPortal } from '@/rutas/rutasPortal';
+import { rutasNotificaciones } from '@/rutas/rutasNotificaciones';
 import { ENCABEZADO_TOKEN_PORTAL } from '@/constantes/portal';
 import { ErrorHttp } from '@/utilidades/errores';
 
@@ -119,5 +121,6 @@ export async function construirApp() {
   await app.register(rutasHorario, { prefix: '/obras' });
   await app.register(rutasEntregas, { prefix: '/obras' });
   await app.register(rutasPortal, { prefix: '/portal' });
+  await app.register(rutasNotificaciones, { prefix: '/notificaciones' });
   return app;
 }

@@ -6,13 +6,15 @@
  *              la relación del usuario con la obra.
  * @autor Pedro Ivan Gonzalez Valdez
  * @fecha 20/11/2026
- * @version 2.2.0
+ * @version 2.3.0
  * @historial 24/11/2026 - Emilio Manuel Esquivel - Permisos por obra y responsable, evidencia del
  *   trabajador pendiente de revisión (D-10), revisión con observación, entrega "Terminado", mis
  *   actividades, descripción y fecha de inicio (feature 003, R1–R8)
  *   24/11/2026 - Emilio Manuel Esquivel - Bloqueo de actividades terminadas de entregas aceptadas
  *   (feature 004, RF-17 Bloquear entrega aceptada, D-31)
  *   25/11/2026 - Emilio Manuel Esquivel - Ubicación de cada evidencia (feature 007, RF-08)
+ *   03/12/2026 - Emilio Manuel Esquivel - Editar actividad y fecha de asignación del responsable
+ *   (feature 009, RF-07, D-39)
  */
 
 // 1. Importaciones
@@ -322,10 +324,47 @@ export async function crearActividadObra(
       obraId: idObra,
       empresaId: usuario.empresaId,
       responsableId,
+      // El trabajador recibe el aviso de la actividad nueva (feature 009, D-39).
+      asignadaEn: responsableId ? new Date() : null,
     },
     select: SELECCION_ACTIVIDAD,
   });
   return convertirDetalle(creada);
+}
+
+/**
+ * Edita nombre, descripción, fechas y responsable (feature 009, RF-07). Solo el supervisor de la
+ * obra o el dueño; no se edita una actividad terminada que ya va en una entrega aceptada (D-31).
+ *
+ * @throws ErrorHttp 403 sin permiso; 404 si no existe; 409 si está bloqueada; 400 si el
+ *   responsable no es de la empresa.
+ */
+export async function editarActividadObra(
+  usuario: DatosTokenAcceso,
+  idObra: string,
+  idActividad: string,
+  datos: DatosCrearActividad,
+): Promise<ActividadDetalleRespuesta> {
+  const obra = await obtenerObraDeEmpresa(idObra, usuario.empresaId);
+  exigirSupervisorODueno(obra, usuario);
+  const actual = await buscarActividad(usuario, idObra, idActividad);
+  await exigirActividadNoBloqueada(idActividad);
+  const responsableId = await validarResponsable(usuario.empresaId, datos.responsableId);
+  const cambioResponsable = responsableId !== null && responsableId !== actual.responsableId;
+
+  const editada = await prisma.actividad.update({
+    where: { id: idActividad },
+    data: {
+      nombre: datos.nombre,
+      descripcion: datos.descripcion,
+      fechaInicio: datos.fechaInicio ? convertirFechaADate(datos.fechaInicio) : null,
+      fechaEntrega: convertirFechaADate(datos.fechaEntrega),
+      responsableId,
+      ...(cambioResponsable ? { asignadaEn: new Date() } : {}),
+    },
+    select: SELECCION_ACTIVIDAD,
+  });
+  return convertirDetalle(editada);
 }
 
 /** Cambia el estado a mano (dueño o supervisor de la obra). */

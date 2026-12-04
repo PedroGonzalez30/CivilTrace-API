@@ -4,16 +4,21 @@
  * @descripcion Rutas /obras: consultar las obras de la empresa y crear una nueva (solo dueño).
  * @autor Pedro Ivan Gonzalez Valdez
  * @fecha 16/11/2026
- * @version 1.1.0
+ * @version 1.2.0
  * @historial 24/11/2026 - Emilio Manuel Esquivel - Envía el enlace del portal al crear la obra
  *   (feature 004, RF-65 Enviar enlace del portal al cliente)
  *   25/11/2026 - Emilio Manuel Esquivel - Ver y asignar trabajadores de una obra (feature 006, RF-68)
+ *   03/12/2026 - Emilio Manuel Esquivel - Editar una obra (feature 009)
  */
 
 // 1. Importaciones
 import type { FastifyInstance } from 'fastify';
 
-import { esquemaAsignarTrabajadores, esquemaCrearObra } from '@/esquemas/esquemasObra';
+import {
+  esquemaAsignarTrabajadores,
+  esquemaCrearObra,
+  esquemaEditarObra,
+} from '@/esquemas/esquemasObra';
 import { esquemaParametrosObraEnlace } from '@/esquemas/esquemasPortal';
 import { Rol } from '@/generated/prisma/enums';
 import { exigirRol, verificarToken } from '@/middleware/autenticacion';
@@ -21,6 +26,7 @@ import { enviarEnlacePortal } from '@/servicios/servicioEnlacePortal';
 import {
   asignarTrabajadoresAObra,
   crearObra,
+  editarObra,
   listarObras,
   listarTrabajadoresDeObra,
 } from '@/servicios/servicioObras';
@@ -54,6 +60,17 @@ export async function rutasObras(app: FastifyInstance): Promise<void> {
         correoCliente: datos.correoCliente,
       });
       return respuesta.status(CODIGO_CREADO).send({ obra, enlacePortal });
+    },
+  );
+
+  // Feature 009: el dueño corrige los datos de la obra.
+  app.patch(
+    '/:idObra',
+    { preHandler: [verificarToken, exigirRol(Rol.DUENO)] },
+    async (peticion) => {
+      const { idObra } = validar(esquemaParametrosObraEnlace, peticion.params);
+      const datos = validar(esquemaEditarObra, peticion.body);
+      return editarObra(peticion.user.empresaId, idObra, datos);
     },
   );
 

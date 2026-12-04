@@ -4,16 +4,19 @@
  * @descripcion Lógica de consulta y creación de obras, siempre filtrada por empresa.
  * @autor Pedro Ivan Gonzalez Valdez
  * @fecha 16/11/2026
- * @version 1.1.0
+ * @version 1.2.0
  * @historial 25/11/2026 - Emilio Manuel Esquivel - Asignar trabajadores a una obra existente
  *   (feature 006, RF-68 Asignar trabajadores a una obra)
+ *   03/12/2026 - Emilio Manuel Esquivel - Editar una obra; id del supervisor y fecha de alta en la
+ *   respuesta (feature 009)
  * @requerimientos RF-44 Mostrar obras
  */
 
 // 1. Importaciones
 import { prisma } from '@/baseDatos/clientePrisma';
 import { Rol } from '@/generated/prisma/enums';
-import type { DatosCrearObra } from '@/esquemas/esquemasObra';
+import type { DatosCrearObra, DatosEditarObra } from '@/esquemas/esquemasObra';
+import { enviarEnlacePortal, type ResultadoEnlace } from '@/servicios/servicioEnlacePortal';
 import type { DatosTokenAcceso } from '@/tipos/fastifyJwt';
 import { ErrorHttp } from '@/utilidades/errores';
 import { exigirSupervisorODueno, obtenerObraDeEmpresa } from '@/utilidades/permisosObra';
@@ -30,6 +33,8 @@ export interface ObraRespuesta {
   cliente: string | null;
   correoCliente: string | null;
   supervisor: string | null;
+  supervisorId: string | null;
+  creadaEn: string;
 }
 
 interface ObraConSupervisor {
@@ -42,11 +47,14 @@ interface ObraConSupervisor {
   fechaFinal: Date;
   cliente: string | null;
   correoCliente: string | null;
+  supervisorId: string | null;
+  creadaEn: Date;
   supervisor: { nombre: string } | null;
 }
 
 // 3. Constantes del módulo
 const CODIGO_PETICION_INVALIDA = 400;
+const CODIGO_NO_ENCONTRADO = 404;
 const LARGO_FECHA_ISO = 10;
 const LONGITUD_MAXIMA_RESUMEN = 100;
 
@@ -61,6 +69,8 @@ const SELECCION_OBRA = {
   fechaFinal: true,
   cliente: true,
   correoCliente: true,
+  supervisorId: true,
+  creadaEn: true,
   supervisor: { select: { nombre: true } },
 } as const;
 
@@ -77,6 +87,8 @@ function convertirObra(obra: ObraConSupervisor): ObraRespuesta {
     cliente: obra.cliente,
     correoCliente: obra.correoCliente,
     supervisor: obra.supervisor?.nombre ?? null,
+    supervisorId: obra.supervisorId,
+    creadaEn: obra.creadaEn.toISOString(),
   };
 }
 
@@ -163,6 +175,58 @@ export async function crearObra(empresaId: string, datos: DatosCrearObra): Promi
     select: SELECCION_OBRA,
   });
   return convertirObra(obra);
+}
+
+/**
+ * Edita los datos de una obra (feature 009). Solo el dueño, con las mismas reglas del alta. Si
+ * cambia el correo del cliente, se rota el enlace del portal y se manda al correo nuevo (P-12).
+ *
+ * @param empresaId - Empresa del dueño (sale del token).
+ * @param obraId - Obra de la empresa.
+ * @param datos - Datos ya validados con Zod.
+ * @returns La obra editada y, si cambió el correo del cliente, el resultado del envío del enlace.
+ * @throws ErrorHttp 404 si la obra no es de la empresa; 400 si el supervisor no es de la empresa.
+ */
+export async function editarObra(
+  empresaId: string,
+  obraId: string,
+  datos: DatosEditarObra,
+): Promise<{ obra: ObraRespuesta; enlacePortal: ResultadoEnlace | null }> {
+  const anterior = await prisma.obra.findFirst({
+    where: { id: obraId, empresaId },
+    select: { id: true, correoCliente: true },
+  });
+  if (!anterior) {
+    throw new ErrorHttp(CODIGO_NO_ENCONTRADO, 'La obra no existe');
+  }
+  const supervisorId = await validarSupervisor(empresaId, datos.supervisorId);
+
+  const obra = await prisma.obra.update({
+    where: { id: obraId },
+    data: {
+      nombre: datos.nombre,
+      descripcion: datos.descripcion,
+      resumen: crearResumen(datos.descripcion),
+      direccion: datos.direccion,
+      cliente: datos.cliente,
+      correoCliente: datos.correoCliente,
+      fechaInicio: new Date(`${datos.fechaInicio}T00:00:00.000Z`),
+      fechaFinal: new Date(`${datos.fechaFinal}T00:00:00.000Z`),
+      supervisorId,
+    },
+    select: SELECCION_OBRA,
+  });
+
+  const cambioCorreo = anterior.correoCliente !== datos.correoCliente;
+  const enlacePortal = cambioCorreo
+    ? await enviarEnlacePortal({
+        id: obra.id,
+        empresaId,
+        nombre: obra.nombre,
+        correoCliente: datos.correoCliente,
+      })
+    : null;
+  return { obra: convertirObra(obra), enlacePortal };
 }
 
 // Feature 006 (RF-68 Asignar trabajadores a una obra, SRS v5.0).

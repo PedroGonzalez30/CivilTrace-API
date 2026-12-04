@@ -166,6 +166,9 @@ model Actividad {
   responsable    Usuario?           @relation("ResponsableDeActividad", fields: [responsableId], references: [id], onDelete: SetNull)
   avances        AvanceActividad[]
   creadaEn       DateTime           @default(now())
+  // Feature 009 (D-39): cuándo se asignó el responsable actual; avisa al trabajador al crear la
+  // actividad o al cambiar de responsable.
+  asignadaEn     DateTime?
   entregas       EntregaActividad[]
 
   @@index([empresaId])
