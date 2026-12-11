@@ -13,6 +13,8 @@
  * @historial 25/11/2026 - Emilio Manuel Esquivel - Falta al pasar la hora de salida (feature 006, D-34)
  * @historial 03/12/2026 - Emilio Manuel Esquivel - Obras del supervisor con fecha de alta y última
  *   evidencia de un trabajador (feature 009)
+ * @historial 10/12/2026 - Emilio Manuel Esquivel - "Mi asistencia" sin obras terminadas y con las
+ *   más recientes primero (feature 011, D-43)
  */
 
 // 1. Importaciones
@@ -224,13 +226,19 @@ export async function obtenerResumenDia(
 export async function obtenerMiDia(trabajador: DatosTokenAcceso) {
   const zona = await obtenerZonaHorariaEmpresa(trabajador.empresaId);
   const fecha = obtenerFechaLocal(new Date(), zona);
-  const obras = await prisma.obra.findMany({
-    where: { empresaId: trabajador.empresaId, trabajadores: { some: { id: trabajador.sub } } },
-    select: { id: true, nombre: true },
-    orderBy: { nombre: 'asc' },
-  });
+  const hoy = convertirFechaADate(fecha);
   const registros = await prisma.registroAsistencia.findMany({
-    where: { trabajadorId: trabajador.sub, fecha: convertirFechaADate(fecha) },
+    where: { trabajadorId: trabajador.sub, fecha: hoy },
+  });
+  // Las obras terminadas ya no salen, salvo las que tengan un registro de hoy (D-43).
+  const obras = await prisma.obra.findMany({
+    where: {
+      empresaId: trabajador.empresaId,
+      trabajadores: { some: { id: trabajador.sub } },
+      OR: [{ fechaFinal: { gte: hoy } }, { id: { in: registros.map((fila) => fila.obraId) } }],
+    },
+    select: { id: true, nombre: true },
+    orderBy: [{ creadaEn: 'desc' }, { nombre: 'asc' }],
   });
 
   const resultado = [];
