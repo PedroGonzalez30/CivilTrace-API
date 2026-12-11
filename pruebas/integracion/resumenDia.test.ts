@@ -14,11 +14,15 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { prisma } from '@/baseDatos/clientePrisma';
+
 import { limpiarTablas } from '../configuracion/baseDatosPrueba';
 import {
   construirAppPrueba,
   crearEscenarioBase,
   crearHorario,
+  crearObra,
+  crearUsuario,
   iniciarSesion,
 } from '../configuracion/fabricas';
 
@@ -143,5 +147,53 @@ describe('Resumen del día y Mi asistencia', () => {
         },
       ],
     });
+  });
+
+  it('CP21-A35 Mi asistencia quita las obras terminadas y pone primero las más recientes', async () => {
+    // Hoy es 20/11/2026: la que termina hoy sigue saliendo; la que terminó ayer ya no.
+    const luis = await crearUsuario({ rol: 'TRABAJADOR', empresaId: escenario.empresa.id });
+    const obras = [
+      { nombre: 'Antigua vigente', fechaFinal: '2026-11-20', creadaEn: '2026-02-01' },
+      { nombre: 'Zona nueva', fechaFinal: '2027-01-01', creadaEn: '2026-11-15' },
+      { nombre: 'Terminada ayer', fechaFinal: '2026-11-19', creadaEn: '2026-11-16' },
+      { nombre: 'Terminada con registro', fechaFinal: '2026-11-19', creadaEn: '2026-03-01' },
+    ];
+    for (const { nombre, fechaFinal, creadaEn } of obras) {
+      const obra = await crearObra({
+        nombre,
+        fechaFinal,
+        empresaId: escenario.empresa.id,
+        supervisorId: escenario.maria.id,
+        trabajadorIds: [luis.id],
+      });
+      await prisma.obra.update({
+        where: { id: obra.id },
+        data: { creadaEn: new Date(creadaEn) },
+      });
+      if (nombre === 'Terminada con registro') {
+        await prisma.registroAsistencia.create({
+          data: {
+            trabajadorId: luis.id,
+            obraId: obra.id,
+            fecha: new Date('2026-11-20T00:00:00Z'),
+            empresaId: escenario.empresa.id,
+            esDiaLaborable: true,
+          },
+        });
+      }
+    }
+
+    const respuesta = await app.inject({
+      method: 'GET',
+      url: '/asistencia/mi-dia',
+      headers: iniciarSesion(app, luis),
+    });
+
+    expect(respuesta.statusCode).toBe(200);
+    expect(respuesta.json().obras.map((obra: { obraNombre: string }) => obra.obraNombre)).toEqual([
+      'Zona nueva',
+      'Terminada con registro',
+      'Antigua vigente',
+    ]);
   });
 });
